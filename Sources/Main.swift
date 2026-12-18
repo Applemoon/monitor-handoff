@@ -8,6 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static var delegate: AppDelegate?
 
     static func main() {
+        // Run with arguments, the binary is the command line tool.
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if !arguments.isEmpty { exit(CLI.run(arguments)) }
         let app = NSApplication.shared
         delegate = AppDelegate() // NSApplication holds its delegate weakly
         app.delegate = delegate

@@ -50,6 +50,27 @@ asks GitHub for a newer release and offers it in the menu.
 A version tag (`v0.1.0`, matching `CFBundleShortVersionString` in `Info.plist`) makes GitHub
 Actions build the app and publish the release.
 
+## Command line
+
+The install also puts `monitor-handoff` next to the app, in /opt/homebrew/bin or else
+~/.local/bin. It is the app's own binary run with arguments: it talks to the monitor directly,
+with no window, and shares the app's settings. A running app follows an input switched from the
+command line like one switched with the monitor's buttons. Without the app, switching away from
+this Mac leaves the display in macOS and says so.
+
+```bash
+monitor-handoff list                  # the monitor's inputs; * is the current one
+monitor-handoff status                # input, brightness, picture mode, whether the app runs
+monitor-handoff input hdmi1           # switch: a name from Configure…, a port, a code (0x13), or own
+monitor-handoff brightness +10        # 40, +10, -10; no argument prints it
+monitor-handoff mode "game 1"         # a picture mode, a part of its name will do
+monitor-handoff watch                 # a line whenever the input changes
+monitor-handoff config name hdmi1 PS5 # what Configure… sets; `monitor-handoff help` lists them
+```
+
+`--json` turns any command's output into JSON. Exit code 0 is success, 1 a refusal by the
+monitor or macOS, 2 a misused command.
+
 ## Notes from the monitor it was built on (Alienware AW2724DM)
 
 - The second DisplayPort input is 0x13, not the standard 0x10, which only makes it blink.

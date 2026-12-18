@@ -44,6 +44,15 @@ mkdir -p "$HOME/Applications"
 rm -rf "$dest"
 ditto "$app" "$dest"
 touch "$dest" # ditto carries the old date, by which macOS takes the build for the old one
+# The command line is the app's own binary run with arguments. A wrapper, not a symlink: through
+# a symlink macOS does not find the app's bundle, and the settings and Open at Login go astray.
+bin=/opt/homebrew/bin
+[[ -d $bin && -w $bin ]] || bin="$HOME/.local/bin"
+mkdir -p "$bin"
+printf '#!/bin/sh\nexec "%s/Contents/MacOS/MonitorHandoff" "$@"\n' "$dest" > "$bin/monitor-handoff"
+chmod +x "$bin/monitor-handoff"
 # Right after the old copy quits, Launch Services can still refuse to start it (error -600).
 for try in 1 2 3; do open "$dest" && break; [[ $try == 3 ]] && exit 1; sleep 1; done
 echo "Installed $dest"
+echo "Command line: $bin/monitor-handoff help"
+[[ ":$PATH:" == *":$bin:"* ]] || echo "Add $bin to PATH to run it as monitor-handoff."
