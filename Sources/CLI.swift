@@ -11,9 +11,10 @@ enum CLI {
     private static let usage = """
     Usage: monitor-handoff <command> [--json]
 
-      list                           the monitor's inputs
+      list                           the monitor's inputs, numbered
       status                         input, brightness, picture mode, whether the app runs
-      input [name|code|own]          show or switch the input: personal, hdmi1, 0x13
+      input [number|name|own]        switch the input: 2, personal, hdmi1, 0x13 (a code);
+                                     alone in a terminal it offers the list to pick from
       brightness [N|+N|-N]           show or set the backlight
       mode [name]                    show or set the picture mode
       watch                          print the input whenever it changes
@@ -80,14 +81,27 @@ enum CLI {
         let current = try currentInput(ddc)
         let own = ownInput(capabilities)
         if json {
-            printJSON(capabilities.inputs.map { inputObject($0, own: own, current: current, hidden: true) })
+            printJSON(capabilities.inputs.enumerated().map { number, code in
+                var object = inputObject(code, own: own, current: current, hidden: true)
+                object["number"] = number + 1
+                return object
+            })
             return
         }
-        let width = capabilities.inputs.map { describe($0).count }.max() ?? 0
-        for code in capabilities.inputs {
+        printInputs(capabilities, current: current, own: own)
+    }
+
+    /// The inputs as a table; the number is what the other commands take in place of a name.
+    private static func printInputs(_ capabilities: Capabilities, current: UInt8, own: UInt8?) {
+        let header = ["", "#", "Input", "Port", "Code", "Notes"]
+        let rows = capabilities.inputs.enumerated().map { number, code in
             let notes = [code == own ? "this Mac" : nil, Inputs.isHidden(code) ? "hidden" : nil].compactMap { $0 }
-            let name = notes.isEmpty ? describe(code) : describe(code).padding(toLength: width, withPad: " ", startingAt: 0)
-            print("\(code == current ? "*" : " ") \(hex(code))  \(name)" + (notes.isEmpty ? "" : "  \(notes.joined(separator: ", "))"))
+            return [code == current ? "*" : "", String(number + 1), Inputs.name(code), Inputs.label(code), hex(code), notes.joined(separator: ", ")]
+        }
+        let widths = header.indices.map { column in ([header] + rows).map { $0[column].count }.max() ?? 0 }
+        for row in [header] + rows {
+            print(row.indices.map { row[$0].padding(toLength: widths[$0], withPad: " ", startingAt: 0) }
+                .joined(separator: "  ").replacing(#/ +$/#, with: ""))
         }
     }
 
@@ -122,6 +136,15 @@ enum CLI {
         let (ddc, capabilities) = try connect()
         let own = ownInput(capabilities)
         var current = try currentInput(ddc)
+        var words = words
+        // In a terminal, a bare `input` offers the inputs to pick from; piped, it prints the current one.
+        if words.isEmpty, !json, isatty(STDIN_FILENO) != 0, isatty(STDOUT_FILENO) != 0 {
+            printInputs(capabilities, current: current, own: own)
+            print("Switch to (number or name, Enter to stay): ", terminator: "")
+            fflush(stdout)
+            guard let answer = readLine()?.trimmingCharacters(in: .whitespaces), !answer.isEmpty else { return }
+            words = [answer]
+        }
         if !words.isEmpty {
             let target = try resolve(words.joined(separator: " "), among: capabilities.inputs, own: own)
             guard ddc.write(0x60, UInt16(target)) else { throw Failure(message: "The monitor did not take the write") }
@@ -357,19 +380,20 @@ enum CLI {
 
     // MARK: Names
 
-    /// An input by what the menu calls it, by its port ("hdmi1", "DP 2"), by its code ("0x13", "19"),
-    /// or "own" for this Mac's.
+    /// An input by what the menu calls it, by its port ("hdmi1", "DP 2"), by its number in `list`,
+    /// by its code ("0x13"), or "own" for this Mac's.
     private static func resolve(_ text: String, among inputs: [UInt8], own: UInt8?) throws -> UInt8 {
         func squash(_ string: String) -> String { string.lowercased().filter { !$0.isWhitespace } }
         let wanted = squash(text)
         var matches = inputs.filter { Inputs.customName($0).map(squash) == wanted }
         if matches.isEmpty { matches = inputs.filter { squash(Inputs.label($0)) == wanted } }
         if matches.isEmpty, wanted == "own", let own { matches = [own] }
-        if matches.isEmpty, let code = wanted.hasPrefix("0x") ? UInt8(wanted.dropFirst(2), radix: 16) : UInt8(wanted), inputs.contains(code) {
+        if matches.isEmpty, let number = Int(wanted), number >= 1, number <= inputs.count { matches = [inputs[number - 1]] }
+        if matches.isEmpty, wanted.hasPrefix("0x"), let code = UInt8(wanted.dropFirst(2), radix: 16), inputs.contains(code) {
             matches = [code]
         }
         guard matches.count == 1 else {
-            let known = inputs.map(describe).joined(separator: ", ")
+            let known = inputs.enumerated().map { "\($0 + 1) \(describe($1))" }.joined(separator: ", ")
             throw Failure(message: matches.isEmpty ? "No input '\(text)'; the monitor has: \(known)"
                                                    : "'\(text)' fits several inputs; use a code: \(matches.map(hex).joined(separator: ", "))", code: 2)
         }

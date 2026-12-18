@@ -59,9 +59,10 @@ command line like one switched with the monitor's buttons. Without the app, swit
 this Mac leaves the display in macOS and says so.
 
 ```bash
-monitor-handoff list                  # the monitor's inputs; * is the current one
+monitor-handoff list                  # the monitor's inputs, numbered; * is the current one
 monitor-handoff status                # input, brightness, picture mode, whether the app runs
-monitor-handoff input hdmi1           # switch: a name from Configure…, a port, a code (0x13), or own
+monitor-handoff input 2               # switch by number; a name, a port (hdmi1), 0x13 or own work too
+monitor-handoff input                 # in a terminal: the list, then a prompt to pick from it
 monitor-handoff brightness +10        # 40, +10, -10; no argument prints it
 monitor-handoff mode "game 1"         # a picture mode, a part of its name will do
 monitor-handoff watch                 # a line whenever the input changes
